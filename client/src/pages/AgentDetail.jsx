@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams, Link } from 'react-router-dom';
 import { fetchJson, connectSSE } from '../api.js';
 import CronToggle from '../components/CronToggle.jsx';
 import LogStream from '../components/LogStream.jsx';
@@ -7,6 +7,7 @@ import SecretsEditor from '../components/SecretsEditor.jsx';
 
 export default function AgentDetail() {
   const { name } = useParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [agent, setAgent] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -37,6 +38,29 @@ export default function AgentDetail() {
     const interval = setInterval(loadAgent, 30000);
     return () => clearInterval(interval);
   }, [name]);
+
+  // Auto-connect to rebuild job if navigated from dashboard restart
+  useEffect(() => {
+    const jobId = searchParams.get('rebuild');
+    if (jobId && name) {
+      setRebuilding(true);
+      setRebuildLines([]);
+      setActionStatus('Rebuilding...');
+      connectSSE(`/api/agents/${name}/rebuild/${jobId}`, {
+        onData: (data) => setRebuildLines(prev => [...prev, data]),
+        onDone: (data) => {
+          setRebuilding(false);
+          setActionStatus(data.exitCode === 0 ? 'Rebuild complete' : `Rebuild failed (exit ${data.exitCode})`);
+          loadAgent();
+        },
+        onError: (msg) => {
+          setRebuilding(false);
+          setActionStatus(`Error: ${msg}`);
+        },
+      });
+      setSearchParams({}, { replace: true });
+    }
+  }, [name, searchParams]);
 
   async function handleLifecycle(op) {
     setActionStatus(`${op}ing...`);
@@ -125,13 +149,12 @@ export default function AgentDetail() {
           <div className="overview-section">
             <h3>Actions</h3>
             <div className="overview-actions">
-              <button className="btn btn-primary" onClick={() => handleLifecycle('restart')}>Restart</button>
+              <button className="btn btn-primary" onClick={handleRebuild} disabled={rebuilding}>
+                {rebuilding ? 'Restarting...' : 'Restart'}
+              </button>
               <button className="btn btn-danger" onClick={() => handleLifecycle('stop')}>Stop</button>
               <button className="btn" onClick={() => handleLifecycle('start')}>Start</button>
               <button className="btn" onClick={handleCycle}>Run Cycle</button>
-              <button className="btn" onClick={handleRebuild} disabled={rebuilding}>
-                {rebuilding ? 'Rebuilding...' : 'Rebuild'}
-              </button>
               {agent.portalUrl && (
                 <a className="btn" href={agent.portalUrl} target="_blank" rel="noopener noreferrer">
                   Open Portal
