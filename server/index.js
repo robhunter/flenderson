@@ -5,6 +5,7 @@ import { load } from './lib/config.js';
 import { discoverAll } from './lib/discovery.js';
 import { createAgentsRouter } from './routes/agents.js';
 import { createSecretsRouter } from './routes/secrets.js';
+import { createControllerRouter } from './routes/controller.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -29,6 +30,7 @@ app.use(express.json());
 // --- API Routes ---
 app.use('/api/agents', createAgentsRouter(config));
 app.use('/api/agents', createSecretsRouter(config));
+app.use('/controller', createControllerRouter(config));
 
 // --- Static Files (React build) ---
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
