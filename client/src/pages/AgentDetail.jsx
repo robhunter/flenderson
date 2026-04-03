@@ -187,7 +187,7 @@ export default function AgentDetail() {
                 {claudeAuth === null ? (
                   <span style={{ color: '#8b949e' }}>checking...</span>
                 ) : claudeAuth.loggedIn ? (
-                  <span><span className="status-dot running" /> logged in ({claudeAuth.email})</span>
+                  <span><span className="status-dot running" /> logged in{claudeAuth.email ? ` (${claudeAuth.email})` : ''}</span>
                 ) : (
                   <span><span className="status-dot stopped" /> not logged in</span>
                 )}
