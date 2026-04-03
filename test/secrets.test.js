@@ -181,10 +181,12 @@ describe('secrets validation', () => {
   it('validates secret key format', () => {
     assert.equal(validateSecretKey('GH_TOKEN'), null);
     assert.equal(validateSecretKey('API_KEY_123'), null);
-    assert.ok(validateSecretKey('lowercase'));
-    assert.ok(validateSecretKey('123_START'));
-    assert.ok(validateSecretKey('has spaces'));
+    assert.equal(validateSecretKey('lowercase'), null);
+    assert.equal(validateSecretKey('123_START'), null);
+    assert.equal(validateSecretKey('has spaces'), null);
+    assert.equal(validateSecretKey('telegram:bot-token'), null);
     assert.ok(validateSecretKey(''));
+    assert.ok(validateSecretKey('   '));
   });
 
   it('validates network rules', () => {

@@ -123,12 +123,9 @@ export function updateNetworkRules(config, agentName, rules) {
 
 // Validation helpers
 
-const SECRET_KEY_RE = /^[A-Z][A-Z0-9_]*$/;
-
 export function validateSecretKey(key) {
-  if (!SECRET_KEY_RE.test(key)) {
-    return `Invalid secret key "${key}": must match ${SECRET_KEY_RE}`;
-  }
+  const trimmed = (key || '').trim();
+  if (!trimmed) return 'Secret key cannot be empty';
   return null;
 }
 
