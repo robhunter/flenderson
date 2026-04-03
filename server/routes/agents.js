@@ -110,6 +110,24 @@ export function createAgentsRouter(config) {
     }
   });
 
+  // Claude auth status
+  router.get('/:name/claude/status', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+
+    try {
+      const nvmSetup = 'export NVM_DIR="$HOME/.nvm" && [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"';
+      const args = execArgs(config, agent, ['bash', '-c', `${nvmSetup}; claude auth status 2>&1`]);
+      const result = await dockerExec(args);
+      const authInfo = JSON.parse(result.stdout.trim());
+      res.json({ ok: true, claude: authInfo });
+    } catch (err) {
+      res.json({ ok: true, claude: { loggedIn: false, error: err.message } });
+    }
+  });
+
   // Toggle cron
   router.post('/:name/cron/toggle', async (req, res) => {
     const agent = config.agents[req.params.name];
