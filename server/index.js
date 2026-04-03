@@ -3,6 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { load } from './lib/config.js';
 import { discoverAll } from './lib/discovery.js';
+import { createAgentsRouter } from './routes/agents.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -25,52 +26,9 @@ const app = express();
 app.use(express.json());
 
 // --- API Routes ---
-
-// List all agents with discovery data
-app.get('/api/agents', (req, res) => {
-  const agentList = Object.values(config.agents).map(agent => ({
-    name: agent.name,
-    displayName: agent.displayName,
-    port: agent.port,
-    deployment: agent.deployment,
-    controllable: agent.controllable,
-    portalUrl: agent.portalUrl,
-    cronSchedule: agent.cronSchedule,
-    hasSecrets: agent.hasSecrets,
-    hasStack: agent.hasStack,
-  }));
-  res.json({ ok: true, agents: agentList });
-});
-
-// Single agent detail
-app.get('/api/agents/:name', (req, res) => {
-  const agent = config.agents[req.params.name];
-  if (!agent) {
-    return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
-  }
-  res.json({
-    ok: true,
-    agent: {
-      name: agent.name,
-      displayName: agent.displayName,
-      port: agent.port,
-      deployment: agent.deployment,
-      controllable: agent.controllable,
-      portalUrl: agent.portalUrl,
-      cronSchedule: agent.cronSchedule,
-      cronFile: agent.cronFile,
-      lockFile: agent.lockFile,
-      repo: agent.repo,
-      hasSecrets: agent.hasSecrets,
-      hasStack: agent.hasStack,
-      features: agent.features,
-      sidebar: agent.sidebar,
-    },
-  });
-});
+app.use('/api/agents', createAgentsRouter(config));
 
 // --- Static Files (React build) ---
-
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(clientDist));
 
@@ -80,7 +38,6 @@ app.get('/{*splat}', (req, res) => {
 });
 
 // --- Start Server ---
-
 const { host, port } = config.listen;
 app.listen(port, host, () => {
   console.log(`Flenderson listening on ${host}:${port}`);

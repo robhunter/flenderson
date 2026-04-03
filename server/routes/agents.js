@@ -1,0 +1,276 @@
+import { Router } from 'express';
+import { getStatus, lifecycleCommand, streamLogsArgs, execArgs, cycleArgs, rebuildScript, createJob, getJob } from '../lib/docker.js';
+import { streamProcess, sseHeaders, sseData, sseEnd } from '../lib/stream.js';
+import { spawn } from 'child_process';
+
+export function createAgentsRouter(config) {
+  const router = Router();
+
+  // List all agents with status
+  router.get('/', async (req, res) => {
+    const agents = await Promise.all(
+      Object.values(config.agents).map(async (agent) => {
+        const status = await getStatus(config, agent);
+        return {
+          name: agent.name,
+          displayName: agent.displayName,
+          port: agent.port,
+          deployment: agent.deployment,
+          controllable: agent.controllable,
+          portalUrl: agent.portalUrl,
+          cronSchedule: agent.cronSchedule,
+          hasSecrets: agent.hasSecrets,
+          hasStack: agent.hasStack,
+          status,
+        };
+      })
+    );
+    res.json({ ok: true, agents });
+  });
+
+  // Single agent detail with status
+  router.get('/:name', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    const status = await getStatus(config, agent);
+    res.json({
+      ok: true,
+      agent: {
+        name: agent.name,
+        displayName: agent.displayName,
+        port: agent.port,
+        deployment: agent.deployment,
+        controllable: agent.controllable,
+        portalUrl: agent.portalUrl,
+        cronSchedule: agent.cronSchedule,
+        cronFile: agent.cronFile,
+        lockFile: agent.lockFile,
+        repo: agent.repo,
+        hasSecrets: agent.hasSecrets,
+        hasStack: agent.hasStack,
+        features: agent.features,
+        sidebar: agent.sidebar,
+        status,
+      },
+    });
+  });
+
+  // Lifecycle operations
+  for (const op of ['restart', 'stop', 'start']) {
+    router.post(`/:name/${op}`, async (req, res) => {
+      const agent = config.agents[req.params.name];
+      if (!agent) {
+        return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+      }
+      const result = await lifecycleCommand(config, agent, op);
+      res.json({ ok: result.ok, agent: agent.name, operation: op, ...result });
+    });
+  }
+
+  // Stream logs (SSE)
+  router.get('/:name/logs', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    const { service, tail } = req.query;
+    const args = streamLogsArgs(config, agent, service, tail || '100');
+    streamProcess(res, 'docker', args);
+  });
+
+  // Cron status
+  router.get('/:name/cron/status', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    if (!agent.cronFile) {
+      return res.json({ ok: true, enabled: null, schedule: null, error: 'No cron file configured' });
+    }
+
+    try {
+      // Read the cron file from inside the container
+      const args = execArgs(config, agent, ['cat', agent.cronFile]);
+      const result = await dockerExec(args);
+
+      // Check if the wake.sh line is commented out
+      const lines = result.stdout.split('\n');
+      const wakeLine = lines.find(l => l.includes('wake.sh'));
+      const enabled = wakeLine ? !wakeLine.trimStart().startsWith('#') : false;
+
+      res.json({
+        ok: true,
+        enabled,
+        schedule: agent.cronSchedule,
+      });
+    } catch (err) {
+      res.json({ ok: true, enabled: null, schedule: agent.cronSchedule, error: err.message });
+    }
+  });
+
+  // Toggle cron
+  router.post('/:name/cron/toggle', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    if (!agent.cronFile) {
+      return res.status(400).json({ ok: false, error: 'No cron file configured' });
+    }
+
+    try {
+      // Read current cron file
+      const readArgs = execArgs(config, agent, ['cat', agent.cronFile]);
+      const readResult = await dockerExec(readArgs);
+      const lines = readResult.stdout.split('\n');
+
+      // Find and toggle the wake.sh line
+      const toggled = lines.map(line => {
+        if (!line.includes('wake.sh')) return line;
+        if (line.trimStart().startsWith('#')) {
+          // Uncomment: remove leading "# "
+          return line.replace(/^(\s*)#\s?/, '$1');
+        } else {
+          // Comment out: add "# " prefix
+          return `# ${line}`;
+        }
+      }).join('\n');
+
+      // Write back via exec
+      const writeArgs = execArgs(config, agent, ['bash', '-c', `cat > ${agent.cronFile} << 'CRONEOF'\n${toggled}\nCRONEOF`]);
+      await dockerExec(writeArgs);
+
+      // Determine new state
+      const newWakeLine = toggled.split('\n').find(l => l.includes('wake.sh'));
+      const enabled = newWakeLine ? !newWakeLine.trimStart().startsWith('#') : false;
+
+      res.json({ ok: true, enabled });
+    } catch (err) {
+      res.status(500).json({ ok: false, error: err.message });
+    }
+  });
+
+  // Exec command inside agent container (SSE)
+  router.post('/:name/exec', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    const { cmd } = req.body;
+    if (!cmd || !Array.isArray(cmd) || cmd.length === 0) {
+      return res.status(400).json({ ok: false, error: 'Request body must include cmd as a non-empty array' });
+    }
+    const args = execArgs(config, agent, cmd);
+    streamProcess(res, 'docker', args);
+  });
+
+  // Trigger cycle
+  router.post('/:name/cycle/run', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    const args = cycleArgs(config, agent);
+    streamProcess(res, 'docker', args);
+  });
+
+  // Trigger rebuild (async, returns job ID)
+  router.post('/:name/rebuild', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+
+    const { command, args } = rebuildScript(config, agent);
+    const job = createJob(agent.name);
+
+    const proc = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+
+    proc.stdout.on('data', (chunk) => {
+      for (const line of chunk.toString().split('\n').filter(l => l.trim())) {
+        job.output.push({ source: 'stdout', line });
+      }
+    });
+    proc.stderr.on('data', (chunk) => {
+      for (const line of chunk.toString().split('\n').filter(l => l.trim())) {
+        job.output.push({ source: 'stderr', line });
+      }
+    });
+    proc.on('close', (code) => {
+      job.status = code === 0 ? 'completed' : 'failed';
+      job.exitCode = code;
+      job.completedAt = new Date().toISOString();
+    });
+
+    res.json({
+      ok: true,
+      agent: agent.name,
+      operation: 'rebuild',
+      jobId: job.id,
+      logsUrl: `/api/agents/${agent.name}/rebuild/${job.id}`,
+    });
+  });
+
+  // Stream rebuild logs (SSE, polls job output)
+  router.get('/:name/rebuild/:jobId', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+
+    const job = getJob(req.params.jobId);
+    if (!job) {
+      return res.status(404).json({ ok: false, error: `Unknown job: ${req.params.jobId}` });
+    }
+
+    sseHeaders(res);
+
+    // Send all existing output
+    let sentIndex = 0;
+    for (const entry of job.output) {
+      sseData(res, entry);
+      sentIndex++;
+    }
+
+    if (job.status !== 'running') {
+      sseEnd(res, { status: job.status, exitCode: job.exitCode });
+      return;
+    }
+
+    // Poll for new output
+    const interval = setInterval(() => {
+      while (sentIndex < job.output.length) {
+        sseData(res, job.output[sentIndex++]);
+      }
+      if (job.status !== 'running') {
+        clearInterval(interval);
+        sseEnd(res, { status: job.status, exitCode: job.exitCode });
+      }
+    }, 500);
+
+    res.on('close', () => clearInterval(interval));
+  });
+
+  return router;
+}
+
+// Helper: run docker exec and collect output
+function dockerExec(args) {
+  return new Promise((resolve, reject) => {
+    const proc = spawn('docker', args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    proc.stdout.on('data', (chunk) => { stdout += chunk.toString(); });
+    proc.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+    proc.on('close', (code) => {
+      if (code !== 0) {
+        reject(new Error(stderr.trim() || `docker exec exited with code ${code}`));
+      } else {
+        resolve({ stdout, stderr });
+      }
+    });
+    proc.on('error', reject);
+  });
+}
