@@ -1,0 +1,72 @@
+import { spawn } from 'child_process';
+
+export function sseHeaders(res) {
+  res.set({
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    'Connection': 'keep-alive',
+  });
+  res.flushHeaders();
+}
+
+export function sseData(res, data) {
+  if (res.writableEnded) return;
+  res.write(`data: ${JSON.stringify(data)}\n\n`);
+}
+
+export function sseEnd(res, data) {
+  if (res.writableEnded) return;
+  if (data) res.write(`event: done\ndata: ${JSON.stringify(data)}\n\n`);
+  res.end();
+}
+
+export function streamProcess(res, command, args, opts = {}) {
+  sseHeaders(res);
+
+  const proc = spawn(command, args, {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    ...opts,
+  });
+
+  let killed = false;
+
+  function onLine(stream, source) {
+    let buffer = '';
+    stream.on('data', (chunk) => {
+      buffer += chunk.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (line.trim()) sseData(res, { source, line });
+      }
+    });
+    stream.on('end', () => {
+      if (buffer.trim()) sseData(res, { source, line: buffer });
+    });
+  }
+
+  onLine(proc.stdout, 'stdout');
+  onLine(proc.stderr, 'stderr');
+
+  proc.on('close', (code) => {
+    sseEnd(res, { exitCode: code });
+  });
+
+  proc.on('error', (err) => {
+    sseData(res, { source: 'error', line: err.message });
+    sseEnd(res, { exitCode: -1 });
+  });
+
+  res.on('close', () => {
+    if (!killed && !proc.killed) {
+      killed = true;
+      proc.kill('SIGTERM');
+      setTimeout(() => {
+        if (!proc.killed) proc.kill('SIGKILL');
+      }, 2000).unref();
+    }
+  });
+
+  return proc;
+}
