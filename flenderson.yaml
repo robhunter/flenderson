@@ -1,0 +1,46 @@
+listen: "0.0.0.0:9090"
+
+# Base URL for agent portal links (default: http://localhost)
+# Set to a Tailscale hostname if accessing remotely
+# portal_host: "http://my-mac.tailnet-name.ts.net"
+
+# Where agent repos live on the host
+agents_root: "/Users/robhunter/code/agents"
+
+# Path to the shared framework repo
+framework_dir: "/Users/robhunter/code/agents/agent-portal"
+
+# Sandcat secrets base directory
+secrets_root: "~/sandcat-secrets"
+
+# Sandcat stacks base directory
+stacks_root: "~/sandcat-stacks"
+
+# Agent-facing auth (for agents calling controller endpoints)
+# auth:
+#   callers:
+#     agentbox:
+#       uid: "agent-e9456f79504a061724669bf1"
+#       public_jwk: '{"crv":"Ed25519",...}'
+
+# Agents — each entry maps to a directory under agents_root
+agents:
+  dev-agent:
+    dir: "dev-agent"
+    deployment: sandcat
+    controllable: false
+
+  agent-coder:
+    dir: "agent-coder"
+    deployment: sandcat
+    controllable: false
+
+  agent-pm:
+    dir: "agent-pm"
+    deployment: sandcat
+    controllable: false
+
+  bobbo-agent:
+    dir: "bobbo-agent"
+    deployment: sandcat
+    controllable: false
