@@ -6,6 +6,7 @@ import { discoverAll } from './lib/discovery.js';
 import { createAgentsRouter } from './routes/agents.js';
 import { createSecretsRouter } from './routes/secrets.js';
 import { createControllerRouter } from './routes/controller.js';
+import { serveOn, serveOff } from './lib/tailscale.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -42,8 +43,26 @@ app.get('/{*splat}', (req, res) => {
 });
 
 // --- Start Server ---
-const { host, port } = config.listen;
-app.listen(port, host, () => {
-  console.log(`Flenderson listening on ${host}:${port}`);
-  console.log(`Managing ${Object.keys(config.agents).length} agents`);
-});
+async function start() {
+  const { host, port } = config.listen;
+
+  // Clear any existing tailscale serve on our port before binding
+  if (config.tailscale) {
+    await serveOff(port);
+  }
+
+  const server = app.listen(port, host, () => {
+    console.log(`Flenderson listening on ${host}:${port}`);
+    console.log(`Managing ${Object.keys(config.agents).length} agents`);
+
+    if (config.tailscale) {
+      serveOn(port);
+    }
+  });
+
+  server.on('error', (err) => {
+    console.error(`Server error: ${err.message}`);
+  });
+}
+
+start();

@@ -114,6 +114,7 @@ export function validate(raw) {
     secretsRoot: resolveHome(raw.secrets_root || '~/sandcat-secrets'),
     stacksRoot: resolveHome(raw.stacks_root || '~/sandcat-stacks'),
     portalHost: raw.portal_host || null,
+    tailscale: raw.tailscale === true,
     agents,
     callers,
   };

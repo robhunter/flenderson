@@ -52,31 +52,23 @@ Flenderson can manage `tailscale serve` for itself and for agents on restart, so
 
 Tailscale serve requires root. Grant your user passwordless sudo for just the `tailscale serve` command:
 
-1. Find your tailscale binary path:
+1. Create the sudoers entry (copy-paste this block as-is):
    ```bash
-   which tailscale
-   # typically /usr/bin/tailscale or /usr/local/bin/tailscale
+   TS_PATH=$(which tailscale) && \
+   TS_USER=$(whoami) && \
+   echo "$TS_USER ALL=(ALL) NOPASSWD: $TS_PATH" | sudo tee /private/etc/sudoers.d/tailscale-serve > /dev/null && \
+   sudo chmod 0440 /private/etc/sudoers.d/tailscale-serve
    ```
 
-2. Create a sudoers drop-in file:
-   ```bash
-   sudo visudo -f /etc/sudoers.d/tailscale-serve
-   ```
+   On Linux, use `/etc/sudoers.d/` instead of `/private/etc/sudoers.d/`.
 
-3. Add this line (replace `rob` with your username and adjust the path if needed):
-   ```
-   rob ALL=(ALL) NOPASSWD: /usr/bin/tailscale serve *
-   ```
-
-   This grants passwordless sudo for `tailscale serve` subcommands only — not full root access.
-
-4. Verify it works without a password prompt:
+2. Verify it works without a password prompt (in a new terminal):
    ```bash
    sudo tailscale serve --https=9999 http://localhost:9999
    sudo tailscale serve --https=9999 off
    ```
 
-5. Enable in `flenderson.yaml`:
+3. Enable in `flenderson.yaml`:
    ```yaml
    tailscale: true
    ```
