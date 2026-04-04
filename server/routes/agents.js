@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getStatus, lifecycleCommand, streamLogsArgs, execArgs, cycleArgs, rebuildScript, createJob, getJob } from '../lib/docker.js';
 import { streamProcess, sseHeaders, sseData, sseEnd } from '../lib/stream.js';
+import { nextRunFromSchedule } from '../lib/cron.js';
 import { spawn } from 'child_process';
 
 export function createAgentsRouter(config) {
@@ -19,6 +20,7 @@ export function createAgentsRouter(config) {
           controllable: agent.controllable,
           portalUrl: agent.portalUrl,
           cronSchedule: agent.cronSchedule,
+          cronNextRun: nextRunFromSchedule(agent.cronSchedule),
           hasSecrets: agent.hasSecrets,
           hasStack: agent.hasStack,
           status,
@@ -104,9 +106,10 @@ export function createAgentsRouter(config) {
         ok: true,
         enabled,
         schedule: agent.cronSchedule,
+        nextRun: enabled ? nextRunFromSchedule(agent.cronSchedule) : null,
       });
     } catch (err) {
-      res.json({ ok: true, enabled: null, schedule: agent.cronSchedule, error: err.message });
+      res.json({ ok: true, enabled: null, schedule: agent.cronSchedule, nextRun: null, error: err.message });
     }
   });
 
