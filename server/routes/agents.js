@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { getStatus, lifecycleCommand, streamLogsArgs, execArgs, cycleArgs, rebuildScript, createJob, getJob } from '../lib/docker.js';
 import { streamProcess, sseHeaders, sseData, sseEnd } from '../lib/stream.js';
 import { nextRunFromSchedule } from '../lib/cron.js';
+import { serveOn, serveOff } from '../lib/tailscale.js';
 import { spawn } from 'child_process';
 
 export function createAgentsRouter(config) {
@@ -198,15 +199,21 @@ export function createAgentsRouter(config) {
   });
 
   // Trigger rebuild (async, returns job ID)
-  router.post('/:name/rebuild', (req, res) => {
+  router.post('/:name/rebuild', async (req, res) => {
     const agent = config.agents[req.params.name];
     if (!agent) {
       return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
     }
 
-    const { command, args } = rebuildScript(config, agent);
     const job = createJob(agent.name);
 
+    // Turn off tailscale serve before rebuild to avoid port conflict
+    if (config.tailscale && agent.port) {
+      job.output.push({ source: 'stdout', line: `[tailscale] Stopping serve on port ${agent.port}...` });
+      await serveOff(agent.port);
+    }
+
+    const { command, args } = rebuildScript(config, agent);
     const proc = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
     proc.stdout.on('data', (chunk) => {
@@ -219,10 +226,16 @@ export function createAgentsRouter(config) {
         job.output.push({ source: 'stderr', line });
       }
     });
-    proc.on('close', (code) => {
+    proc.on('close', async (code) => {
       job.status = code === 0 ? 'completed' : 'failed';
       job.exitCode = code;
       job.completedAt = new Date().toISOString();
+
+      // Re-enable tailscale serve after rebuild
+      if (config.tailscale && agent.port) {
+        job.output.push({ source: 'stdout', line: `[tailscale] Re-enabling serve on port ${agent.port}...` });
+        await serveOn(agent.port);
+      }
     });
 
     res.json({
