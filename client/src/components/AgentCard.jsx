@@ -77,8 +77,8 @@ export default function AgentCard({ agent, onRefresh }) {
         {actionStatus || statusText}
       </div>
       {agent.cronSchedule && (
-        <div className="agent-card-cron" onClick={e => e.stopPropagation()}>
-          <label className="toggle-switch" style={{ transform: 'scale(0.8)', marginRight: 4 }}>
+        <div className="agent-card-cron">
+          <label className="toggle-switch" style={{ transform: 'scale(0.8)', marginRight: 4 }} onClick={e => e.stopPropagation()}>
             <input
               type="checkbox"
               checked={cronEnabled || false}
