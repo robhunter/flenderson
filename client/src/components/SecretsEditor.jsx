@@ -7,7 +7,6 @@ export default function SecretsEditor({ agentName }) {
   const [revealed, setRevealed] = useState({});
   const [loading, setLoading] = useState(true);
   const [dirty, setDirty] = useState(false);
-  const [applied, setApplied] = useState(true);
   const [status, setStatus] = useState('');
 
   useEffect(() => {
@@ -44,24 +43,22 @@ export default function SecretsEditor({ agentName }) {
       method: 'PUT',
       body: JSON.stringify({ settings: fullSettings }),
     });
-    if (res.ok) {
-      setStatus('Saved');
+    if (!res.ok) {
+      setStatus(`Error: ${res.error}`);
+      return;
+    }
+
+    // Apply immediately — restart mitmproxy to pick up changes
+    setStatus('Restarting mitmproxy...');
+    const applyRes = await fetchJson(`/api/agents/${agentName}/secrets/apply`, { method: 'POST' });
+    if (applyRes.ok) {
+      setStatus('Saved and applied');
       setDirty(false);
-      setApplied(false);
       await loadSettings();
     } else {
-      setStatus(`Error: ${res.error}`);
-    }
-  }
-
-  async function apply() {
-    setStatus('Restarting mitmproxy...');
-    const res = await fetchJson(`/api/agents/${agentName}/secrets/apply`, { method: 'POST' });
-    if (res.ok) {
-      setStatus('Applied');
-      setApplied(true);
-    } else {
-      setStatus(`Error: ${res.error}`);
+      setStatus(`Saved, but apply failed: ${applyRes.error}`);
+      setDirty(false);
+      await loadSettings();
     }
   }
 
@@ -249,7 +246,6 @@ export default function SecretsEditor({ agentName }) {
       {/* Actions */}
       <div className="secrets-actions">
         <button className="btn btn-primary" onClick={save} disabled={!dirty}>Save</button>
-        <button className="btn" onClick={apply} disabled={applied && !dirty}>Apply</button>
         {status && (
           <span className={`secrets-status ${dirty ? 'unsaved' : 'saved'}`}>{status}</span>
         )}
