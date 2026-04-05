@@ -3,6 +3,7 @@ import { getStatus, lifecycleCommand, streamLogsArgs, execArgs, cycleArgs, rebui
 import { streamProcess, sseHeaders, sseData, sseEnd } from '../lib/stream.js';
 import { nextRunFromSchedule } from '../lib/cron.js';
 import { serveOn, serveOff } from '../lib/tailscale.js';
+import { pullFramework, rollbackFramework, restartPortal, checkPortalHealth } from '../lib/framework.js';
 import { spawn } from 'child_process';
 
 export function createAgentsRouter(config) {
@@ -196,6 +197,68 @@ export function createAgentsRouter(config) {
     }
     const args = cycleArgs(config, agent);
     streamProcess(res, 'docker', args);
+  });
+
+  // Update framework (pull + restart portal + health check + rollback if needed)
+  router.post('/:name/update-framework', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+
+    const steps = [];
+
+    // 1. Pull latest framework on host
+    steps.push('Pulling latest agent-portal...');
+    const pull = await pullFramework(config);
+    if (pull.error) {
+      return res.json({ ok: false, steps, error: pull.error });
+    }
+
+    if (!pull.updated) {
+      steps.push(`Already up to date (${pull.newCommit?.slice(0, 7)})`);
+      return res.json({ ok: true, steps, updated: false, commit: pull.newCommit });
+    }
+
+    steps.push(`Updated ${pull.prevCommit.slice(0, 7)} → ${pull.newCommit.slice(0, 7)}`);
+
+    // 2. Restart this agent's portal
+    steps.push(`Restarting ${agent.name} portal...`);
+    const restart = await restartPortal(config, agent);
+    steps.push(restart.output || restart.error);
+
+    // 3. Health check
+    steps.push('Waiting for portal to come back...');
+    const healthy = await checkPortalHealth(agent);
+
+    if (healthy) {
+      steps.push('Portal is healthy');
+
+      // Restart portals for other running agents too (shared bind mount)
+      const others = Object.values(config.agents).filter(a => a.name !== agent.name && a.port && a.hasStack);
+      for (const other of others) {
+        steps.push(`Restarting ${other.name} portal...`);
+        await restartPortal(config, other);
+        // Don't health-check others — if the target agent works, the code is fine
+      }
+
+      return res.json({ ok: true, steps, updated: true, commit: pull.newCommit });
+    }
+
+    // 4. Rollback
+    steps.push(`Portal failed to start — rolling back to ${pull.prevCommit.slice(0, 7)}`);
+    const rollback = await rollbackFramework(config, pull.prevCommit);
+    if (!rollback.ok) {
+      steps.push(`Rollback failed: ${rollback.error}`);
+      return res.json({ ok: false, steps, error: 'Update and rollback both failed' });
+    }
+
+    steps.push('Rolled back — restarting portal with previous version');
+    await restartPortal(config, agent);
+    const healthyAfterRollback = await checkPortalHealth(agent);
+    steps.push(healthyAfterRollback ? 'Portal recovered' : 'Portal still unhealthy after rollback');
+
+    return res.json({ ok: false, steps, error: 'Update rolled back — portal failed health check', rolledBack: true });
   });
 
   // Trigger rebuild (async, returns job ID)

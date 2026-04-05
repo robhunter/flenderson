@@ -16,6 +16,8 @@ export default function AgentDetail() {
   const [rebuildLines, setRebuildLines] = useState([]);
   const [rebuilding, setRebuilding] = useState(false);
   const [claudeAuth, setClaudeAuth] = useState(null);
+  const [frameworkStatus, setFrameworkStatus] = useState('');
+  const [frameworkSteps, setFrameworkSteps] = useState([]);
   const rebuildRef = useRef(null);
 
   async function loadAgent() {
@@ -85,6 +87,19 @@ export default function AgentDetail() {
       },
       onError: (msg) => setActionStatus(`Error: ${msg}`),
     });
+  }
+
+  async function handleUpdateFramework() {
+    setFrameworkStatus('Updating...');
+    setFrameworkSteps([]);
+    const res = await fetchJson(`/api/agents/${name}/update-framework`, { method: 'POST' });
+    setFrameworkSteps(res.steps || []);
+    if (res.ok) {
+      setFrameworkStatus(res.updated ? `Updated to ${res.commit?.slice(0, 7)}` : 'Already up to date');
+    } else {
+      setFrameworkStatus(res.rolledBack ? 'Rolled back' : `Error: ${res.error}`);
+    }
+    loadAgent();
   }
 
   function handleRebuild() {
@@ -159,6 +174,13 @@ export default function AgentDetail() {
               <button className="btn btn-danger" onClick={() => handleLifecycle('stop')}>Stop</button>
               <button className="btn" onClick={() => handleLifecycle('start')}>Start</button>
               <button className="btn" onClick={handleCycle}>Run Cycle</button>
+              <button
+                className="btn"
+                onClick={handleUpdateFramework}
+                disabled={frameworkStatus === 'Updating...'}
+              >
+                {frameworkStatus === 'Updating...' ? 'Updating...' : 'Update Framework'}
+              </button>
               {agent.portalUrl && (
                 <a className="btn" href={agent.portalUrl} target="_blank" rel="noopener noreferrer">
                   Open Portal
@@ -166,6 +188,18 @@ export default function AgentDetail() {
               )}
             </div>
             {actionStatus && <div className="cron-info">{actionStatus}</div>}
+            {frameworkStatus && (
+              <div style={{ marginTop: 8 }}>
+                <div className="cron-info">{frameworkStatus}</div>
+                {frameworkSteps.length > 0 && (
+                  <div className="log-viewer" style={{ marginTop: 6, maxHeight: 200 }}>
+                    {frameworkSteps.map((step, i) => (
+                      <div key={i} className="log-line">{step}</div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="overview-section">
