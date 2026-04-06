@@ -270,12 +270,7 @@ export function createAgentsRouter(config) {
 
     const job = createJob(agent.name);
 
-    // Turn off tailscale serve before rebuild to avoid port conflict
-    if (config.tailscale && agent.port) {
-      job.output.push({ source: 'stdout', line: `[tailscale] Stopping serve on port ${agent.port}...` });
-      await serveOff(agent.port);
-    }
-
+    // Tailscale serve off/on is handled by docker-compose-create.sh itself
     const { command, args } = rebuildScript(config, agent);
     const proc = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
 
@@ -289,16 +284,10 @@ export function createAgentsRouter(config) {
         job.output.push({ source: 'stderr', line });
       }
     });
-    proc.on('close', async (code) => {
+    proc.on('close', (code) => {
       job.status = code === 0 ? 'completed' : 'failed';
       job.exitCode = code;
       job.completedAt = new Date().toISOString();
-
-      // Re-enable tailscale serve after rebuild
-      if (config.tailscale && agent.port) {
-        job.output.push({ source: 'stdout', line: `[tailscale] Re-enabling serve on port ${agent.port}...` });
-        await serveOn(agent.port);
-      }
     });
 
     res.json({
