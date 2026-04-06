@@ -16,7 +16,7 @@ export function composeArgs(config, agentName, deployment) {
 
 export function getStatus(config, agent) {
   return new Promise((resolve) => {
-    const args = ['compose', ...composeArgs(config, agent.name, agent.deployment), 'ps', '--format', 'json'];
+    const args = ['compose', ...composeArgs(config, agent.name, agent.deployment), 'ps', '-a', '--format', 'json'];
     execFile('docker', args, { encoding: 'utf8', timeout: 10000 }, (err, stdout, stderr) => {
       if (err) {
         return resolve({ running: false, error: stderr.trim() || err.message, containers: [] });
@@ -26,7 +26,7 @@ export function getStatus(config, agent) {
           .filter(line => line.trim())
           .map(line => JSON.parse(line));
         resolve({
-          running: containers.some(c => c.State === 'running'),
+          running: containers.length > 0 && containers.every(c => c.State === 'running'),
           containers: containers.map(c => ({
             name: c.Name,
             service: c.Service,
