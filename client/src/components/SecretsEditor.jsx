@@ -48,8 +48,8 @@ export default function SecretsEditor({ agentName }) {
       return;
     }
 
-    // Apply immediately — restart mitmproxy to pick up changes
-    setStatus('Restarting mitmproxy...');
+    // Apply immediately — restart mitmproxy + agent to pick up changes
+    setStatus('Restarting agent...');
     const applyRes = await fetchJson(`/api/agents/${agentName}/secrets/apply`, { method: 'POST' });
     if (applyRes.ok) {
       setStatus('Saved and applied');
