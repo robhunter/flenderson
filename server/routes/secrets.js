@@ -133,12 +133,21 @@ export function createSecretsRouter(config) {
       return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
     }
 
-    const args = ['compose', ...composeArgs(config, agent.name, agent.deployment), 'restart', 'mitmproxy'];
-    execFile('docker', args, { encoding: 'utf8', timeout: 60000 }, (err, stdout, stderr) => {
-      if (err) {
-        return res.status(500).json({ ok: false, error: stderr.trim() || err.message });
+    const compose = ['compose', ...composeArgs(config, agent.name, agent.deployment)];
+
+    // Restart mitmproxy (picks up new secret values and host rules)
+    execFile('docker', [...compose, 'restart', 'mitmproxy'], { encoding: 'utf8', timeout: 60000 }, (mitmErr, mitmOut, mitmStderr) => {
+      if (mitmErr) {
+        return res.status(500).json({ ok: false, error: (mitmStderr || mitmErr.message).trim() });
       }
-      res.json({ ok: true, output: (stdout + stderr).trim() });
+
+      // Restart agent container too (picks up new/removed placeholders in sandcat.env)
+      execFile('docker', [...compose, 'restart', 'agent'], { encoding: 'utf8', timeout: 60000 }, (agentErr, agentOut, agentStderr) => {
+        if (agentErr) {
+          return res.status(500).json({ ok: false, error: `mitmproxy restarted but agent restart failed: ${(agentStderr || agentErr.message).trim()}` });
+        }
+        res.json({ ok: true, output: 'Restarted mitmproxy and agent' });
+      });
     });
   });
 
