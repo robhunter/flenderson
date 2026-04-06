@@ -2,6 +2,7 @@ node_modules/
 client/dist/
 .agent-workspaces/
 code_review.md
+flenderson.yaml
 .env
 *.log
 .chainlink/

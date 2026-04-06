@@ -21,7 +21,11 @@ npm run dev
 
 ## Configuration
 
-Copy and edit `flenderson.yaml`:
+Copy the example and edit for your machine:
+
+```bash
+cp flenderson.yaml.example flenderson.yaml
+```
 
 ```yaml
 listen: "0.0.0.0:9090"
