@@ -4,6 +4,7 @@ import { fetchJson } from '../api.js';
 export default function SecretsEditor({ agentName }) {
   const [settings, setSettings] = useState(null);
   const [rawSecrets, setRawSecrets] = useState({});
+  const [rawHosts, setRawHosts] = useState({});
   const [revealed, setRevealed] = useState({});
   const [loading, setLoading] = useState(true);
   const [dirty, setDirty] = useState(false);
@@ -19,7 +20,14 @@ export default function SecretsEditor({ agentName }) {
       fetchJson(`/api/agents/${agentName}/secrets`),
       fetchJson(`/api/agents/${agentName}/secrets?reveal=true`),
     ]);
-    if (masked.ok) setSettings(masked.settings);
+    if (masked.ok) {
+      setSettings(masked.settings);
+      const hosts = {};
+      for (const [k, v] of Object.entries(masked.settings.secrets || {})) {
+        hosts[k] = (v.hosts || []).join(', ');
+      }
+      setRawHosts(hosts);
+    }
     if (raw.ok) setRawSecrets(raw.settings.secrets || {});
     setLoading(false);
     setDirty(false);
@@ -36,7 +44,7 @@ export default function SecretsEditor({ agentName }) {
     for (const [key, entry] of Object.entries(settings.secrets)) {
       fullSettings.secrets[key] = {
         value: rawSecrets[key]?.value || entry.value,
-        hosts: entry.hosts,
+        hosts: (rawHosts[key] || '').split(',').map(h => h.trim()).filter(Boolean),
       };
     }
     const res = await fetchJson(`/api/agents/${agentName}/secrets`, {
@@ -83,11 +91,7 @@ export default function SecretsEditor({ agentName }) {
   }
 
   function updateSecretHosts(key, hostsStr) {
-    const hosts = hostsStr.split(',').map(h => h.trim()).filter(Boolean);
-    setSettings(s => ({
-      ...s,
-      secrets: { ...s.secrets, [key]: { ...s.secrets[key], hosts } },
-    }));
+    setRawHosts(r => ({ ...r, [key]: hostsStr }));
     setDirty(true);
   }
 
@@ -107,6 +111,11 @@ export default function SecretsEditor({ agentName }) {
       delete copy[key];
       return copy;
     });
+    setRawHosts(r => {
+      const copy = { ...r };
+      delete copy[key];
+      return copy;
+    });
     setDirty(true);
   }
 
@@ -118,6 +127,7 @@ export default function SecretsEditor({ agentName }) {
       secrets: { ...s.secrets, [key]: { value: '****', hosts: [] } },
     }));
     setRawSecrets(r => ({ ...r, [key]: { value: '', hosts: [] } }));
+    setRawHosts(r => ({ ...r, [key]: '' }));
     setDirty(true);
   }
 
@@ -209,7 +219,7 @@ export default function SecretsEditor({ agentName }) {
                 </td>
                 <td>
                   <input
-                    value={(entry.hosts || []).join(', ')}
+                    value={rawHosts[key] ?? (entry.hosts || []).join(', ')}
                     onChange={e => updateSecretHosts(key, e.target.value)}
                     placeholder="github.com, *.github.com"
                   />
