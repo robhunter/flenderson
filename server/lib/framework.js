@@ -84,7 +84,7 @@ export function checkPortalHealth(agent, timeoutMs = 15000) {
     const interval = 2000;
 
     function check() {
-      const req = http.get(`http://localhost:${agent.port}/api/status`, { timeout: 3000 }, (res) => {
+      const req = http.get(`http://localhost:${agent.port}/api/health`, { timeout: 3000 }, (res) => {
         resolve(res.statusCode === 200);
       });
       req.on('error', () => {
