@@ -115,6 +115,12 @@ export function validate(raw) {
     stacksRoot: resolveHome(raw.stacks_root || '~/sandcat-stacks'),
     portalHost: raw.portal_host || null,
     tailscale: raw.tailscale === true,
+    watchdog: {
+      enabled: !(raw.watchdog && raw.watchdog.enabled === false),
+      intervalSeconds: (raw.watchdog && raw.watchdog.interval_seconds) || 60,
+      cooldownSeconds: (raw.watchdog && raw.watchdog.cooldown_seconds) || 300,
+      maxAttempts: (raw.watchdog && raw.watchdog.max_attempts) || 3,
+    },
     agents,
     callers,
   };

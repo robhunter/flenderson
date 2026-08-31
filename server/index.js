@@ -7,6 +7,7 @@ import { createAgentsRouter } from './routes/agents.js';
 import { createSecretsRouter } from './routes/secrets.js';
 import { createControllerRouter } from './routes/controller.js';
 import { serveOn, serveOff } from './lib/tailscale.js';
+import { createWatchdog } from './lib/watchdog.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -33,6 +34,19 @@ app.use('/api/agents', createAgentsRouter(config));
 app.use('/api/agents', createSecretsRouter(config));
 app.use('/controller', createControllerRouter(config));
 
+const watchdog = createWatchdog(config);
+app.get('/api/watchdog', (req, res) => res.json({ ok: true, ...watchdog.summary() }));
+app.post('/api/watchdog/check', async (req, res) => {
+  if (!watchdog.summary().enabled) {
+    return res.status(409).json({ ok: false, error: 'Watchdog is disabled in config' });
+  }
+  try {
+    res.json({ ok: true, results: await watchdog.tick() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 // --- Static Files (React build) ---
 const clientDist = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(clientDist));
@@ -58,6 +72,8 @@ async function start() {
     if (config.tailscale) {
       serveOn(port);
     }
+
+    watchdog.start();
   });
 
   server.on('error', (err) => {
