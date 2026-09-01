@@ -3,6 +3,7 @@ import { getStatus, lifecycleCommand, streamLogsArgs, execArgs, cycleArgs, rebui
 import { streamProcess, sseHeaders, sseData, sseEnd } from '../lib/stream.js';
 import { nextRunFromSchedule } from '../lib/cron.js';
 import { serveOn, serveOff } from '../lib/tailscale.js';
+import { setCronSentinel } from '../lib/cron-sentinel.js';
 import { pullFramework, rollbackFramework, restartPortal, checkPortalHealth } from '../lib/framework.js';
 import { spawn } from 'child_process';
 
@@ -169,7 +170,9 @@ export function createAgentsRouter(config) {
       const newWakeLine = toggled.split('\n').find(l => l.includes('wake.sh'));
       const enabled = newWakeLine ? !newWakeLine.trimStart().startsWith('#') : false;
 
-      res.json({ ok: true, enabled });
+      const sentinel = setCronSentinel(agent, enabled);
+
+      res.json({ ok: true, enabled, sentinel });
     } catch (err) {
       res.status(500).json({ ok: false, error: err.message });
     }
