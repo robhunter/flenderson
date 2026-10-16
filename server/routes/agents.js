@@ -5,6 +5,7 @@ import { nextRunFromSchedule } from '../lib/cron.js';
 import { serveOn, serveOff } from '../lib/tailscale.js';
 import { setCronSentinel } from '../lib/cron-sentinel.js';
 import { pullFramework, rollbackFramework, restartPortal, checkPortalHealth } from '../lib/framework.js';
+import { harnessInfo, setHarness, fetchHarnessAuth } from '../lib/harness.js';
 import { spawn } from 'child_process';
 
 export function createAgentsRouter(config) {
@@ -26,11 +27,28 @@ export function createAgentsRouter(config) {
           cronNextRun: nextRunFromSchedule(agent.cronSchedule),
           hasSecrets: agent.hasSecrets,
           hasStack: agent.hasStack,
+          harness: harnessInfo(agent),
           status,
         };
       })
     );
     res.json({ ok: true, agents });
+  });
+
+  // Switch every switchable agent that can run `type` (e.g. all to codex when
+  // Claude runs out of tokens). Agents that can't run it are left alone.
+  router.post('/harness', (req, res) => {
+    const type = req.body && req.body.type;
+    if (!type || typeof type !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Body must be { "type": "<harness>" }' });
+    }
+    const results = Object.values(config.agents)
+      .filter(agent => {
+        const info = harnessInfo(agent);
+        return info.switchable && info.types.includes(type);
+      })
+      .map(agent => ({ agent: agent.name, ...setHarness(agent, type) }));
+    res.json({ ok: results.every(r => r.ok), type, results });
   });
 
   // Single agent detail with status
@@ -57,6 +75,7 @@ export function createAgentsRouter(config) {
         hasStack: agent.hasStack,
         features: agent.features,
         sidebar: agent.sidebar,
+        harness: harnessInfo(agent),
         status,
       },
     });
@@ -114,6 +133,29 @@ export function createAgentsRouter(config) {
     } catch (err) {
       res.json({ ok: true, enabled: null, schedule: agent.cronSchedule, nextRun: null, error: err.message });
     }
+  });
+
+  // Harness selection + per-harness login, as reported by the agent's portal
+  router.get('/:name/harness', async (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    res.json({ ok: true, ...harnessInfo(agent), auth: await fetchHarnessAuth(agent) });
+  });
+
+  // Select the harness the agent's next cycle runs
+  router.post('/:name/harness', (req, res) => {
+    const agent = config.agents[req.params.name];
+    if (!agent) {
+      return res.status(404).json({ ok: false, error: `Unknown agent: ${req.params.name}` });
+    }
+    const type = req.body && req.body.type;
+    if (!type || typeof type !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Body must be { "type": "<harness>" }' });
+    }
+    const result = setHarness(agent, type);
+    res.status(result.ok ? 200 : 400).json(result);
   });
 
   // Claude auth status

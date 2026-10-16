@@ -439,3 +439,38 @@ a:hover { text-decoration: underline; }
 .rebuild-log {
   margin-top: 12px;
 }
+
+/* Harness selection */
+.harness-select select {
+  background: #0d1117;
+  border: 1px solid #30363d;
+  color: #c9d1d9;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.harness-auth {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 13px;
+  color: #c9d1d9;
+  margin-bottom: 4px;
+}
+
+.harness-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #8b949e;
+  margin-bottom: 16px;
+}
+
+.agent-card-badge.harness-override {
+  color: #d29922;
+  background: rgba(210, 153, 34, 0.15);
+}

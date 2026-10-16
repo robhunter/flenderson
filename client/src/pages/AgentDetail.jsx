@@ -4,6 +4,7 @@ import { fetchJson, connectSSE } from '../api.js';
 import CronToggle from '../components/CronToggle.jsx';
 import LogStream from '../components/LogStream.jsx';
 import SecretsEditor from '../components/SecretsEditor.jsx';
+import HarnessSelect from '../components/HarnessSelect.jsx';
 
 export default function AgentDetail() {
   const { name } = useParams();
@@ -15,7 +16,6 @@ export default function AgentDetail() {
   const [actionStatus, setActionStatus] = useState('');
   const [rebuildLines, setRebuildLines] = useState([]);
   const [rebuilding, setRebuilding] = useState(false);
-  const [claudeAuth, setClaudeAuth] = useState(null);
   const [frameworkStatus, setFrameworkStatus] = useState('');
   const [frameworkSteps, setFrameworkSteps] = useState([]);
   const rebuildRef = useRef(null);
@@ -38,9 +38,6 @@ export default function AgentDetail() {
 
   useEffect(() => {
     loadAgent();
-    fetchJson(`/api/agents/${name}/claude/status`).then(data => {
-      if (data.ok) setClaudeAuth(data.claude);
-    }).catch(() => {});
     const interval = setInterval(loadAgent, 30000);
     return () => clearInterval(interval);
   }, [name]);
@@ -208,6 +205,11 @@ export default function AgentDetail() {
           </div>
 
           <div className="overview-section">
+            <h3>Harness</h3>
+            <HarnessSelect agentName={name} />
+          </div>
+
+          <div className="overview-section">
             <h3>Info</h3>
             <dl className="overview-meta">
               <dt>Name</dt><dd>{agent.name}</dd>
@@ -216,16 +218,6 @@ export default function AgentDetail() {
               <dt>Deployment</dt><dd>{agent.deployment}</dd>
               <dt>Secrets</dt><dd>{agent.hasSecrets ? 'Yes' : 'No'}</dd>
               <dt>Stack</dt><dd>{agent.hasStack ? 'Yes' : 'No'}</dd>
-              <dt>Claude</dt>
-              <dd>
-                {claudeAuth === null ? (
-                  <span style={{ color: '#8b949e' }}>checking...</span>
-                ) : claudeAuth.loggedIn ? (
-                  <span><span className="status-dot running" /> logged in{claudeAuth.email ? ` (${claudeAuth.email})` : ''}</span>
-                ) : (
-                  <span><span className="status-dot stopped" /> not logged in</span>
-                )}
-              </dd>
             </dl>
           </div>
 

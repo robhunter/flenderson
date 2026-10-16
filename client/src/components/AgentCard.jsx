@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { fetchJson } from '../api.js';
+import { harnessLabel } from './HarnessSelect.jsx';
 
 function formatNextRun(iso) {
   if (!iso) return null;
@@ -72,6 +73,14 @@ export default function AgentCard({ agent, onRefresh }) {
         <span className={`status-dot ${statusClass}`} />
         <span className="agent-card-name">{agent.displayName}</span>
         <span className="agent-card-badge">{agent.deployment}</span>
+        {agent.harness?.switchable && (
+          <span
+            className={`agent-card-badge ${agent.harness.selected !== agent.harness.defaultType ? 'harness-override' : ''}`}
+            title="Harness the next cycle runs"
+          >
+            {harnessLabel(agent.harness.selected)}
+          </span>
+        )}
       </div>
       <div className="agent-card-status">
         {actionStatus || statusText}
