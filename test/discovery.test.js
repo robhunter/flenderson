@@ -246,14 +246,16 @@ repo: robhunter/test-agent
 });
 
 describe('discovery against real agent dirs', () => {
-  it('discovers dev-agent from real filesystem', () => {
-    const devAgentDir = '/Users/robhunter/code/agents/dev-agent';
-    if (!fs.existsSync(path.join(devAgentDir, 'agent.yaml'))) {
-      return; // skip if not available
+  // Set FLENDERSON_DEV_AGENT_DIR to a real dev-agent checkout to run this.
+  it('discovers dev-agent from real filesystem', (t) => {
+    const devAgentDir = process.env.FLENDERSON_DEV_AGENT_DIR;
+    if (!devAgentDir || !fs.existsSync(path.join(devAgentDir, 'agent.yaml'))) {
+      t.skip('FLENDERSON_DEV_AGENT_DIR not set');
+      return;
     }
 
     const config = makeConfig({
-      agentsRoot: '/Users/robhunter/code/agents',
+      agentsRoot: path.dirname(devAgentDir),
       agents: { 'dev-agent': { name: 'dev-agent', dir: devAgentDir, deployment: 'sandcat', controllable: false, permissions: {} } },
     });
 

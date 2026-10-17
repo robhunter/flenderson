@@ -8,10 +8,6 @@ import os from 'os';
 import { createAgentsRouter } from '../server/routes/agents.js';
 import { createSecretsRouter } from '../server/routes/secrets.js';
 
-// Minimal config with mock agents pointing at real dev-agent dir
-const devAgentDir = '/Users/robhunter/code/agents/dev-agent';
-const hasDevAgent = fs.existsSync(path.join(devAgentDir, 'agent.yaml'));
-
 let tmpDir;
 let app;
 let server;
