@@ -50,7 +50,7 @@ See the included `flenderson.yaml` for a full example with auth, permissions, an
 
 ## Harness Switching (Claude Code ↔ Codex)
 
-Agents whose `portal.config.json` lists two or more `harness.types` (and no `harness.command` wrapper) get a **Harness** dropdown on their detail page. The dashboard has a **Switch all switchable agents to …** bar, for when one provider runs out of tokens. Either control writes a one-word `.harness-override` file in the agent's directory (or deletes it when you pick the default). agent-portal reads that file at the start of every cycle, so the switch applies from the next cycle with no restart. Agents with their own wrapper (e.g. fleethd-coder/reviewer) keep choosing the harness per work item and aren't touched.
+Agents whose `portal.config.json` lists two or more `harness.types` (and no `harness.command` wrapper) get a **Harness** dropdown on their detail page. The dashboard has a **Switch all switchable agents to …** bar, for when one provider runs out of tokens. Either control writes a one-word `.harness-override` file in the agent's directory (or deletes it when you pick the default). agent-portal reads that file at the start of every cycle, so the switch applies from the next cycle with no restart. Agents with their own wrapper keep choosing the harness per work item and aren't touched.
 
 API: `GET /api/agents/:name/harness`, `POST /api/agents/:name/harness {"type":"codex"}`, `POST /api/agents/harness {"type":"codex"}` (all switchable agents).
 
@@ -62,7 +62,7 @@ Requires agent-portal with `scripts/codex-harness.sh` (robhunter/agent-portal#31
    ```bash
    cd <flenderson> && git pull && npm install && npm run build && node server/index.js flenderson.yaml
    ```
-2. **Network.** In the agent's **Secrets** tab, allow the hosts Codex talks to. Copy them from an agent already running Codex (fleethd-reviewer's rules are known to work). For a ChatGPT login, expect `chatgpt.com` and `auth.openai.com` (token refresh), plus `api.openai.com` if you use an API key. Save + apply.
+2. **Network.** In the agent's **Secrets** tab, allow the hosts Codex talks to. Copy them from an agent already running Codex. For a ChatGPT login, expect `chatgpt.com` and `auth.openai.com` (token refresh), plus `api.openai.com` if you use an API key. Save + apply.
 3. **Rebuild the stack** so `vm-setup.sh` installs the Codex CLI. It now sees `codex` in `harness.types`. Use the agent's **Restart** button, or from the host:
    ```bash
    bash <framework_dir>/scripts/docker-compose-create.sh <agents_root>/<agent>

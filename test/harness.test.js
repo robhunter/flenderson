@@ -125,7 +125,7 @@ describe('harness routes', () => {
     agents = {
       'agent-pm': makeAgent('agent-pm', { type: 'claude-code', types: ['claude-code', 'codex'] }),
       'agent-coder': makeAgent('agent-coder', { type: 'claude-code', types: ['claude-code', 'codex'] }),
-      'fleethd-reviewer': makeAgent('fleethd-reviewer', { type: 'codex', types: ['codex', 'claude-code'], command: 'bash scripts/review-wrapper.sh' }),
+      'wrapper-agent': makeAgent('wrapper-agent', { type: 'codex', types: ['codex', 'claude-code'], command: 'bash scripts/review-wrapper.sh' }),
     };
     const config = { agentsRoot: tmpDir, frameworkDir: tmpDir, secretsRoot: tmpDir, stacksRoot: path.join(tmpDir, 'stacks'), agents };
     const app = express();
@@ -158,7 +158,7 @@ describe('harness routes', () => {
   it('POST /:name/harness rejects bad input', async () => {
     assert.equal((await post('/api/agents/agent-pm/harness', { type: 'goose' })).status, 400);
     assert.equal((await post('/api/agents/agent-pm/harness', {})).status, 400);
-    assert.equal((await post('/api/agents/fleethd-reviewer/harness', { type: 'claude-code' })).status, 400);
+    assert.equal((await post('/api/agents/wrapper-agent/harness', { type: 'claude-code' })).status, 400);
     assert.equal((await post('/api/agents/nope/harness', { type: 'codex' })).status, 404);
   });
 
@@ -167,7 +167,7 @@ describe('harness routes', () => {
     assert.equal(data.ok, true);
     assert.deepEqual(data.results.map(r => r.agent).sort(), ['agent-coder', 'agent-pm']);
     assert.equal(harnessInfo(agents['agent-coder']).selected, 'codex');
-    assert.equal(fs.existsSync(overridePath(agents['fleethd-reviewer'])), false);
+    assert.equal(fs.existsSync(overridePath(agents['wrapper-agent'])), false);
 
     await post('/api/agents/harness', { type: 'claude-code' });
     assert.equal(harnessInfo(agents['agent-pm']).selected, 'claude-code');
