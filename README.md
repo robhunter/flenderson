@@ -84,7 +84,7 @@ All of these are created by agent-portal's setup. Flenderson only reads them, ap
 | Path | Used for |
 |---|---|
 | `<agents_root>/<dir>/agent.yaml` | `port` (portal link, health checks), `cron-schedule` (next-run countdown), `cron-file` (cron toggle; the path inside the container), `repo` (shown on the detail page) |
-| `<agents_root>/<dir>/portal.config.json` | `name` (display name) and `harness` (`type`, `types`, `command`) for harness switching |
+| `<agents_root>/<dir>/portal.config.json` | `name` (display name), `harness` (`type`, `types`, `command`) for harness switching, and `auth.allowedUsers[0]` — the identity Flenderson presents when it asks the portal which harnesses are logged in |
 | `<stacks_root>/<agent>/docker-compose.yml` | Every container operation. The stack must have an `agent` service. The secrets **Save** button also restarts `mitmproxy`. |
 | `<secrets_root>/<agent>/settings.json` | The Secrets tab. It has `env`, `secrets` (`{ "KEY": { "value": "...", "hosts": ["api.example.com"] } }`) and `network` (`[{ "action": "allow", "host": "*.example.com" }]`). It is written back atomically with mode `600`. |
 
@@ -117,6 +117,8 @@ Inside the container, Flenderson assumes agent-portal's layout: the framework is
 ## Harness Switching (Claude Code ↔ Codex)
 
 Agents whose `portal.config.json` lists two or more `harness.types` (and no `harness.command` wrapper) get a **Harness** dropdown on their detail page. The dashboard has a **Switch all switchable agents to …** bar, for when one provider runs out of tokens. Either control writes a one-word `.harness-override` file in the agent's directory (or deletes it when you pick the default). agent-portal reads that file at the start of every cycle, so the switch applies from the next cycle with no restart. Agents with their own wrapper keep choosing the harness per work item and aren't touched.
+
+The login status under the dropdown comes from the agent's portal. A portal with `auth.allowedUsers` 401s anything without a Tailscale identity, so Flenderson presents the first allowlisted user; if the portal answers with anything but 200, each harness reads "unknown (portal unreachable)" rather than "not logged in".
 
 API: `GET /api/agents/:name/harness`, `POST /api/agents/:name/harness {"type":"codex"}`, `POST /api/agents/harness {"type":"codex"}` (all switchable agents).
 
