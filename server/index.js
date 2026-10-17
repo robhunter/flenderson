@@ -70,7 +70,7 @@ async function start() {
     console.log(`Managing ${Object.keys(config.agents).length} agents`);
 
     if (config.tailscale) {
-      serveOn(port);
+      serveOn(port, host);
     }
 
     watchdog.start();

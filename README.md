@@ -12,7 +12,9 @@ npm run build
 node server/index.js flenderson.yaml
 ```
 
-Open `http://localhost:9090` in your browser.
+Open `http://127.0.0.1:9090` in your browser.
+
+By default Flenderson binds to `127.0.0.1:9090`, so only this machine can reach it. The dashboard and `/api` have no authentication of their own (they can reveal secrets and run commands in agent containers), so for remote access use the [Tailscale integration](#tailscale-integration) rather than binding to `0.0.0.0`.
 
 For development with hot reload:
 ```bash
@@ -28,7 +30,7 @@ cp flenderson.yaml.example flenderson.yaml
 ```
 
 ```yaml
-listen: "0.0.0.0:9090"
+listen: "127.0.0.1:9090"   # optional; this is the default
 agents_root: "/path/to/agents"
 framework_dir: "/path/to/agent-portal"
 
@@ -105,7 +107,7 @@ Tailscale serve requires root. Grant your user passwordless sudo for just the `t
    ```
 
 With this enabled, Flenderson will:
-- On startup: `sudo tailscale serve --bg --https <port> http://localhost:<port>` for its own port
+- On startup: `sudo tailscale serve --bg --https <port> http://127.0.0.1:<port>` for its own port (or the specific address in `listen`, if it isn't a wildcard)
 - On agent restart: turn off the agent's Tailscale serve, rebuild, then re-enable it
 
 ## Tests

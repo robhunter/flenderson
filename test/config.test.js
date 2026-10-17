@@ -77,6 +77,12 @@ describe('config.validate', () => {
     assert.equal(config.listen.port, 8080);
   });
 
+  it('defaults listen to 127.0.0.1:9090 when omitted', () => {
+    const config = validate({ agents_root: '/tmp', framework_dir: '/tmp', agents: { a: { dir: 'a' } } });
+    assert.equal(config.listen.host, '127.0.0.1');
+    assert.equal(config.listen.port, 9090);
+  });
+
   it('rejects invalid listen format', () => {
     assert.throws(
       () => validate({ listen: 'bad', agents_root: '/tmp', framework_dir: '/tmp', agents: { a: { dir: 'a' } } }),

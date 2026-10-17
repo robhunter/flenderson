@@ -7,6 +7,9 @@ export const VALID_PERMISSIONS = new Set([
   'rebuild', 'restart', 'stop', 'start', 'logs', 'status', 'exec', 'cycle',
 ]);
 
+// Loopback only by default: the dashboard and /api have no auth of their own.
+export const DEFAULT_LISTEN = '127.0.0.1:9090';
+
 const VALID_DEPLOYMENTS = new Set(['sandcat', 'simple']);
 
 function resolveHome(p) {
@@ -33,13 +36,14 @@ export function validate(raw) {
   if (!raw.framework_dir || typeof raw.framework_dir !== 'string') {
     throw new Error('Config missing required field: framework_dir');
   }
-  if (!raw.listen || typeof raw.listen !== 'string') {
-    throw new Error('Config missing required field: listen');
+  const listen = raw.listen ?? DEFAULT_LISTEN;
+  if (typeof listen !== 'string') {
+    throw new Error(`Invalid listen: expected "host:port" string`);
   }
 
-  const listenMatch = raw.listen.match(/^(.+):(\d+)$/);
+  const listenMatch = listen.match(/^(.+):(\d+)$/);
   if (!listenMatch) {
-    throw new Error(`Invalid listen format: ${raw.listen} (expected host:port)`);
+    throw new Error(`Invalid listen format: ${listen} (expected host:port)`);
   }
 
   // Auth is optional — only needed if any agents are controllable
