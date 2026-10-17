@@ -6,8 +6,8 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:9090',
-      '/controller': 'http://localhost:9090',
+      '/api': 'http://127.0.0.1:9090',
+      '/controller': 'http://127.0.0.1:9090',
     },
   },
   build: {
