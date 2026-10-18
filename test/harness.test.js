@@ -85,15 +85,19 @@ describe('setHarness', () => {
 describe('fetchHarnessAuth', () => {
   let portal;
   let response;
+  let status;
+  let seenIdentity;
   before(async () => {
     portal = http.createServer((req, res) => {
       if (req.url !== '/api/harness/status') { res.writeHead(404); return res.end(); }
-      res.writeHead(200, { 'Content-Type': 'application/json' });
+      seenIdentity = req.headers['tailscale-user-login'] || null;
+      res.writeHead(status || 200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify(response));
     });
     await new Promise(resolve => portal.listen(0, '127.0.0.1', resolve));
   });
   after(() => portal.close());
+  beforeEach(() => { status = 200; seenIdentity = undefined; });
 
   it('returns each harness from a multi-harness portal', async () => {
     response = { loggedIn: false, harnessType: 'multi', harnesses: [{ type: 'claude-code', loggedIn: true }, { type: 'codex', loggedIn: false }], selected: 'claude-code' };
@@ -105,6 +109,29 @@ describe('fetchHarnessAuth', () => {
     response = { loggedIn: true, email: 'x@example.com' };
     const auth = await fetchHarnessAuth({ port: portal.address().port });
     assert.deepEqual(auth, [{ type: 'claude-code', loggedIn: true }]);
+  });
+
+  it('returns null when the portal rejects the request', async () => {
+    status = 401;
+    response = { error: 'Unauthorized — no identity header' };
+    assert.equal(await fetchHarnessAuth({ port: portal.address().port }), null);
+  });
+
+  it('presents the portal allowlist identity', async () => {
+    response = { loggedIn: true };
+    const agent = makeAgent('authed-portal');
+    const config = JSON.parse(fs.readFileSync(path.join(agent.dir, 'portal.config.json'), 'utf8'));
+    config.auth = { allowedUsers: ['robhunter@github'] };
+    fs.writeFileSync(path.join(agent.dir, 'portal.config.json'), JSON.stringify(config));
+    await fetchHarnessAuth({ ...agent, port: portal.address().port });
+    assert.equal(seenIdentity, 'robhunter@github');
+  });
+
+  it('sends no identity for a portal with no allowlist', async () => {
+    response = { loggedIn: true };
+    const agent = makeAgent('open-portal');
+    await fetchHarnessAuth({ ...agent, port: portal.address().port });
+    assert.equal(seenIdentity, null);
   });
 
   it('returns null when the portal is unreachable', async () => {

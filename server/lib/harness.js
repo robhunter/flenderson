@@ -13,16 +13,26 @@ import path from 'path';
  */
 export const OVERRIDE_FILE = '.harness-override';
 
+function portalConfig(agent) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(agent.dir, 'portal.config.json'), 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+export function portalIdentity(agent) {
+  const allowed = (portalConfig(agent).auth || {}).allowedUsers;
+  return Array.isArray(allowed) && allowed.length ? allowed[0] : null;
+}
+
 /**
  * Read the agent's harness config fresh (a pulled portal.config.json change
  * shows up without restarting Flenderson).
  * Returns { defaultType, types, switchable, selected }.
  */
 export function harnessInfo(agent) {
-  let h = {};
-  try {
-    h = JSON.parse(fs.readFileSync(path.join(agent.dir, 'portal.config.json'), 'utf8')).harness || {};
-  } catch {}
+  const h = portalConfig(agent).harness || {};
   const defaultType = h.type || 'claude-code';
   const types = Array.isArray(h.types) && h.types.length ? h.types : [defaultType];
   // An agent with its own `harness.command` wrapper chooses the harness itself.
@@ -63,12 +73,19 @@ export function setHarness(agent, type) {
 
 /**
  * Ask the agent's portal which harnesses are logged in.
- * Resolves to [{ type, loggedIn }] or null when the portal can't be reached.
+ * Resolves to [{ type, loggedIn }] or null when the portal can't be reached
+ * or answers with anything but 200.
  */
 export function fetchHarnessAuth(agent, timeoutMs = 8000) {
   return new Promise((resolve) => {
     if (!agent.port) return resolve(null);
-    const req = http.get(`http://localhost:${agent.port}/api/harness/status`, { timeout: timeoutMs }, (res) => {
+    const identity = agent.dir ? portalIdentity(agent) : null;
+    const headers = identity ? { 'Tailscale-User-Login': identity } : {};
+    const req = http.get(`http://localhost:${agent.port}/api/harness/status`, { timeout: timeoutMs, headers }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        return resolve(null);
+      }
       let body = '';
       res.on('data', (chunk) => { body += chunk; });
       res.on('end', () => {
